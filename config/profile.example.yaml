@@ -1,0 +1,19 @@
+# 示例配置：真实配置维护在 Notion Personal Learning Profile
+time_budget:
+  weekday_minutes: 40
+  weekend_minutes: 75
+  weekly_hours: 4
+  max_core_tasks_per_day: 1
+  max_optional_tasks_per_day: 1
+scoring:
+  goal_fit: 30
+  practicality: 25
+  credibility: 15
+  novelty: 10
+  reusability: 10
+  roi: 10
+rules:
+  - 收藏数量不决定任务数量
+  - AI 生成知识不得标记为本人掌握
+  - 不删除原始收藏，只归档
+  - 未经确认不发布公开内容
