@@ -1,0 +1,68 @@
+[
+  {
+    "title": "正常记录",
+    "source_id": "fx-1",
+    "source_url": "https://x.com/a/status/1",
+    "ai_summary": "ok",
+    "access_status": "全文可读",
+    "value_score": 70
+  },
+  {
+    "title": "重复 Source ID（与上一条同 ID 同链接）",
+    "source_id": "fx-1",
+    "source_url": "https://twitter.com/a/status/1?s=20",
+    "ai_summary": "ok",
+    "access_status": "全文可读"
+  },
+  {
+    "title": "缺少 Source ID",
+    "source_url": "https://example.com/no-id",
+    "ai_summary": "ok"
+  },
+  {
+    "title": "缺少来源链接",
+    "source_id": "fx-3",
+    "ai_summary": "ok"
+  },
+  {
+    "title": "评分超上限",
+    "source_id": "fx-4",
+    "source_url": "https://example.com/4",
+    "ai_summary": "ok",
+    "goal_fit": 40,
+    "practicality": 20,
+    "credibility": 10,
+    "novelty": 5,
+    "reusability": 5,
+    "roi": 5
+  },
+  {
+    "title": "不同 ID 但同一外部链接 A",
+    "source_id": "fx-5",
+    "external_url": "https://example.com/same?utm_source=x",
+    "ai_summary": "ok"
+  },
+  {
+    "title": "不同 ID 但同一外部链接 B",
+    "source_id": "fx-6",
+    "external_url": "https://www.example.com/same/",
+    "ai_summary": "ok"
+  },
+  {
+    "title": "精选但只有标题",
+    "source_id": "fx-7",
+    "source_url": "https://example.com/7",
+    "status": "Selected",
+    "access_status": "仅标题"
+  },
+  {
+    "title": "部分可读却给了高分，且收藏时间等于发布时间",
+    "source_id": "fx-8",
+    "source_url": "https://example.com/8",
+    "ai_summary": "ok",
+    "access_status": "部分可读",
+    "value_score": 92,
+    "published_date": "2026-12-01",
+    "collected_date": "2026-12-01"
+  }
+]

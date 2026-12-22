@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Read-only: no secrets, no writes to the repo or to Notion.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: tools
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Data quality check (sample data, strict)
+        run: python -m plos quality ../examples/sample-bookmarks.json --strict | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Bookmark analysis report (sample data)
+        run: python -m plos analyze ../examples/sample-bookmarks.json | tee -a "$GITHUB_STEP_SUMMARY"
