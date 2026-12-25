@@ -5,6 +5,10 @@ description: 用户说“学习 + X 链接”、精读推文、把 X 内容提�
 
 # 学习一条 X 链接
 
+所有入口（含已发布的重复请求）都应返回 [学习记录](https://app.notion.com/p/38208bdfb411821e908f016500d4e68c?v=44108bdfb41181c384f4000c27365678)、知识卡、GitHub 笔记。用知识库的 Created 按北京时间显示入库日期，不用推文发布日期代替。
+
+新卡必须指定 parent.data_source_id 为 8c008bdf-b411-8346-a2bc-87dad72dec55，按库内选项填写 Category、Type、Verification。禁止退回独立子页面。发布前从该库按 Sources 回查唯一卡片，核对 URL、Created 和关联资料页。旧卡缺少分类时只补空项。查询失败保留草稿，不报告已入库。
+
 手机通过 Remote Control 连接 Mac 本地项目运行。若本机工具不可见，提示选择 This Computer 或已连接的 Mac，禁止向云端转移凭据。
 
 再次学习同一 URL 时先回读关联知识卡和 GitHub 笔记。内容相同直接返回链接。若用户要求同步且 Notion 正文已更新，只将该卡七节可分享正文写入 draft，核实来源与页面 ID 后运行 python3 ~/Work/tools/personal-learning-os/tools/learn.py sync 'URL' --page '卡片URL'。禁止同步私密批注、内部资料或未核实的正文。发生冲突保留两端，不能强制覆盖。同步后同样更新干净的本地主分支。
