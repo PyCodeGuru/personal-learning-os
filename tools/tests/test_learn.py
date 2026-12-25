@@ -32,8 +32,24 @@ class LearnTests(unittest.TestCase):
     @patch("learn.time.sleep")
     @patch("learn.gh")
     def test_retry_after_lost_response(self, gh, sleep):
-        remote = json.dumps({"content": base64.b64encode(self.body.encode()).decode()})
+        remote = json.dumps({"content": base64.b64encode(self.body.encode()).decode(), "sha": "new"})
         gh.side_effect = [CompletedProcess([], 1, "", "HTTP 404"),
                           CompletedProcess([], 1), CompletedProcess([], 0, remote)]
-        self.assertTrue(learn.publish("123", self.body).endswith("/123.md"))
+        self.assertTrue(learn.publish("123", self.body)[0].endswith("/123.md"))
         self.assertEqual(gh.call_count, 3)
+
+    @patch("learn.time.sleep")
+    @patch("learn.gh")
+    def test_sync(self, gh, sleep):
+        remote = json.dumps({"content": base64.b64encode(self.body.encode()).decode(), "sha": "new"})
+        gh.side_effect = [CompletedProcess([], 0, '{"content":"YQ==","sha":"old"}'),
+                          CompletedProcess([], 0), CompletedProcess([], 0, remote)]
+        self.assertEqual(learn.publish("123", self.body, "old")[1], "new")
+        self.assertEqual(json.loads(gh.call_args_list[1].kwargs["data"])["sha"], "old")
+
+    @patch("learn.gh")
+    def test_conflict(self, gh):
+        gh.return_value = CompletedProcess([], 0, '{"content":"YQ==","sha":"changed"}')
+        with self.assertRaises(ValueError):
+            learn.publish("123", self.body, "old")
+        self.assertEqual(gh.call_count, 1)

@@ -1,4 +1,4 @@
-"""Local X capture and create-only GitHub mirror. Notion is handled by the agent."""
+"""Local X capture and version-checked GitHub mirror. Notion is handled by the agent."""
 import argparse
 import base64
 import json
@@ -55,21 +55,27 @@ def gh(*args, data=None):
                           capture_output=True, timeout=60)
 
 
-def publish(key, body):
+def publish(key, body, previous=None):
     validate(body, key)
     name = f"knowledge/x/{key}.md"
     endpoint = f"repos/{REPO}/contents/{name}"
     encoded = base64.b64encode(body.encode()).decode()
-    # Never send a sha for an update. A concurrent create must be read back first.
+    # Update only the exact version verified by a previous publish.
     for attempt in range(4):
         try:
             read = gh(endpoint + "?ref=main")
+            payload = dict(message=f"Learn from X {key}", content=encoded, branch="main")
             if not read.returncode:
-                if base64.b64decode(json.loads(read.stdout)["content"]) != body.encode():
+                remote = json.loads(read.stdout)
+                if base64.b64decode(remote["content"]) == body.encode():
+                    return f"https://github.com/{REPO}/blob/main/{name}", remote["sha"]
+                if not previous or remote.get("sha") != previous:
                     raise ValueError("已有不同版本，保留远端并检查 Notion")
-                return f"https://github.com/{REPO}/blob/main/{name}"
-            if "HTTP 404" in read.stderr and attempt < 3:
-                payload = dict(message=f"Learn from X {key}", content=encoded, branch="main")
+                payload["sha"] = previous
+            elif "HTTP 404" not in read.stderr or previous:
+                time.sleep(attempt + 1)
+                continue
+            if attempt < 3:
                 gh(endpoint, "--method", "PUT", "--input", "-", data=json.dumps(payload))
         except subprocess.TimeoutExpired:
             pass
@@ -79,7 +85,7 @@ def publish(key, body):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["prepare", "publish", "status"])
+    parser.add_argument("action", choices=["prepare", "publish", "status", "sync"])
     parser.add_argument("url")
     parser.add_argument("--page")
     args = parser.parse_args()
@@ -98,7 +104,10 @@ def main():
     if args.action == "prepare" and not state.get("github"):
         state["raw"] = capture(folder, url)
         save()
-    if args.action == "publish":
+    if args.action in ("publish", "sync"):
+        previous = state.get("sha") if args.action == "sync" else None
+        if args.action == "sync" and not previous:
+            parser.error("请先回读并核验首次发布版本")
         page = args.page or state.get("notion", "")
         if not re.fullmatch(r"https://app\.notion\.com/p/[0-9a-f]{32}", page):
             parser.error("需要已回读的 Notion 卡片 URL")
@@ -106,7 +115,7 @@ def main():
             parser.error("该来源已关联不同卡片")
         state.update(notion=page, status="pending")
         save()
-        state["github"] = publish(key, note.read_text())
+        state["github"], state["sha"] = publish(key, note.read_text(), previous)
         state.update(status="verified")
         save()
     print(json.dumps(state, ensure_ascii=False))
