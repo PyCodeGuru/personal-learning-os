@@ -1,6 +1,18 @@
-# Personal Learning OS
+# 个人学习中心
 
-[按日期阅读 X 原文、架构图与学习总结](knowledge/x/README.md)
+[全部学习记录](knowledge/x/README.md)　·　[实践实验](experiments/)　·　[Notion 学习中心](https://app.notion.com/p/59708bdfb411827db3e3013f557500fa)
+
+<!-- recent:start -->
+## 最近收录
+
+| 收录时间 | 学习笔记 | 图文存档 |
+| --- | --- | --- |
+| 2026-12-25 10:53 | [AI 信息雷达的分层筛选与多视角简报架构（Horizon）](knowledge/x/2136024832626368570.md) | [原文 · 2 图](knowledge/x/originals/2136024832626368570/README.md) |
+| 2026-12-25 10:33 | [多 Agent 验证设计｜怎样识别漏跑、重复执行与无证据通过](knowledge/x/2134564460215914872.md) | [原文 · 8 图](knowledge/x/originals/2134564460215914872/README.md) |
+<!-- recent:end -->
+
+<details>
+<summary>系统说明与归档规则</summary>
 
 少收藏焦虑，多实践成果。
 
@@ -43,8 +55,4 @@ config/       学习配置示例（不含个人数据与凭据）
 - 实验记录只写自己的结论与可复用方法，引用外部内容给链接即可。
 - AI 生成的知识不得直接标记为本人掌握；能力等级只凭证据升级。
 
-## 当前状态
-
-- Notion 驾驶舱与 8 个数据库已建成（资料 / 知识 / 任务 / 项目 / 复盘 / 来源 / 能力 / 每日简报）。
-- 第一周目标：跑通一次「收藏 → 实践 → 成果」。
-- 自动化在 X 收藏读取与去重验证通过后逐步启用。
+</details>

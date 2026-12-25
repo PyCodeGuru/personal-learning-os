@@ -1,5 +1,7 @@
 """Local X capture and version-checked GitHub mirror. Notion is handled by the agent."""
 import argparse
+from datetime import datetime, timedelta, timezone
+from itertools import groupby
 import sys
 import json
 from pathlib import Path
@@ -55,6 +57,50 @@ def git(directory, *args):
                           stdout=subprocess.PIPE).stdout.decode().strip()
 
 
+def refresh_index(root):
+    folder = root / "knowledge/x"
+    entries = []
+    # Rebuild from the saved captures so edits never change the original order.
+    for file in (folder / "originals").glob("*/README.md"):
+        key = file.parent.name
+        if not key.isdigit():
+            continue
+        raw = file.read_text()
+        stamp = raw.rsplit("> 抓取时间：", 1)[-1].strip()
+        when = datetime.fromisoformat(stamp).astimezone(timezone(timedelta(hours=8)))
+        title = (folder / f"{key}.md").read_text().splitlines()[0][2:]
+        title = title.translate(str.maketrans("|[]<>", "｜［］＜＞"))
+        count = len(re.findall(r"!\[.*?\]\(assets/", raw))
+        entries.append((when, key, title, count))
+    entries.sort(reverse=True)
+
+    def row(entry, prefix="", fmt="%H:%M"):
+        when, key, title, count = entry
+        label = f"原文 · {count} 图" if count else "原文"
+        return (f"| {when:{fmt}} | [{title}]({prefix}{key}.md) | "
+                f"[{label}]({prefix}originals/{key}/README.md) |")
+
+    table = "| 收录时间 | 学习笔记 | 图文存档 |\n| --- | --- | --- |"
+    lines = ["# 学习记录", "", "[学习中心](../../README.md)　·　[实践实验](../../experiments/)", "",
+             f"共 **{len(entries)}** 篇　·　按北京时间收录，最新在前"]
+    for month, group in groupby(entries, lambda e: e[0].strftime("%Y 年 %m 月")):
+        lines.extend(["", f"## {month}"])
+        for day, items in groupby(group, lambda e: e[0].day):
+            lines.extend(["", f"### {day:02d} 日", "", table])
+            lines.extend(row(item) for item in items)
+    (folder / "README.md").write_text("\n".join(lines) + "\n")
+    home = root / "README.md"
+    if home.exists():
+        text = home.read_text()
+        start, end = "<!-- recent:start -->", "<!-- recent:end -->"
+        if text.count(start) != 1 or text.count(end) != 1 or text.index(start) >= text.index(end):
+            raise ValueError("首页自动更新区域缺失")
+        latest = ["## 最近收录", "", table]
+        latest.extend(row(item, "knowledge/x/", "%Y-%m-%d %H:%M") for item in entries[:5])
+        home.write_text(text.split(start)[0] + start + "\n" + "\n".join(latest)
+                        + "\n" + end + text.split(end)[1])
+
+
 def stage(root, key, body, previous, package, meta):
     # Only use a disposable checkout. Keep manual remote edits intact.
     folder = root / "knowledge/x"
@@ -82,14 +128,9 @@ def stage(root, key, body, previous, package, meta):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(src.read_bytes())
     note.write_text(rendered)
-    header = "# X 学习记录\n\n| 收录日期 | 主题 | 原文 | 笔记 |\n| --- | --- | --- | --- |\n"
-    existing = index.read_text() if index.exists() else header
-    if not existing.startswith(header):
-        raise ValueError("目录格式已更改")
-    rows = [r for r in existing[len(header):].splitlines() if f"(originals/{key}/" not in r]
-    label = title[2:].replace("|", "｜")
-    rows.append(f"| {meta['date']} | {label} | [原文 · {meta['images']} 图](originals/{key}/README.md) | [总结]({key}.md) |")
-    index.write_text(header + "\n".join(sorted(rows, reverse=True)) + "\n")
+    refresh_index(root)
+    if (root / "README.md").exists():
+        git(root, "add", "--", "README.md")
     git(root, "add", "--", str(snapshot), str(note), str(index))
     return note
 
@@ -111,7 +152,7 @@ def publish(key, body, raw, previous=None):
                 git(package.parent, "clone", "-q", "--depth=1", "-b", "main", origin, str(root))
                 note = stage(root, key, body, previous, package, meta)
                 if git(root, "diff", "--cached", "--name-only"):
-                    git(root, "commit", "-qm", f"Archive X {key} with images and learning note")
+                    git(root, "commit", "-qm", f"学习记录 · {body.splitlines()[0][2:80]}")
                     git(root, "push", "-q", "origin", "HEAD:main")
                 # Verify the exact committed tree reached GitHub, including every asset.
                 if git(root, "ls-remote", "origin", "refs/heads/main").split()[0] == git(root, "rev-parse", "HEAD"):

@@ -29,7 +29,7 @@ class LearnTests(unittest.TestCase):
         learn.git(self.repo, "init", "-q")
         self.package = root / "package"
         self.package.mkdir()
-        (self.package / "README.md").write_text("source")
+        (self.package / "README.md").write_text("source\n> 抓取时间：2026-12-25T10:20:00+08:00")
 
     def stage(self, body=None, previous=None):
         return learn.stage(self.repo, "123", body or self.body, previous,
@@ -63,3 +63,21 @@ class LearnTests(unittest.TestCase):
         (self.package / "README.md").write_text("different")
         with self.assertRaises(ValueError):
             self.stage()
+
+    def test_recent_and_month_boundary(self):
+        homepage = self.repo / "README.md"
+        homepage.write_text("intro\n<!-- recent:start -->\n<!-- recent:end -->\nfooter")
+        folder = self.stage().parent
+        for n in range(6):
+            snapshot = folder / "originals" / str(n)
+            snapshot.mkdir()
+            (snapshot / "README.md").write_text(f"> 抓取时间：2026-12-31T16:0{n}:00+00:00")
+            (folder / f"{n}.md").write_text(f"# lesson {n}")
+        learn.refresh_index(self.repo)
+        home = homepage.read_text()
+        index = (folder / "README.md").read_text()
+        self.assertEqual(home.count("[lesson "), 5)
+        self.assertTrue(home.endswith("footer"))
+        self.assertEqual(index.count("[lesson "), 6)
+        self.assertLess(index.index("2027 年 01 月"), index.index("2026 年 12 月"))
+        self.assertLess(index.index("00:05"), index.index("00:00"))
