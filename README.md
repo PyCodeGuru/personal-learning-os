@@ -9,6 +9,7 @@
 | --- | --- | --- |
 | 2026-12-25 10:53 | [AI 信息雷达的分层筛选与多视角简报架构（Horizon）](knowledge/x/2136024832626368570.md) | [原文 · 2 图](knowledge/x/originals/2136024832626368570/README.md) |
 | 2026-12-25 10:33 | [多 Agent 验证设计｜怎样识别漏跑、重复执行与无证据通过](knowledge/x/2134564460215914872.md) | [原文 · 8 图](knowledge/x/originals/2134564460215914872/README.md) |
+| 2026-07-28 00:29 | [知识库编译：原始资料、结构化知识与输出分层](knowledge/x/2039966047378583815.md) | [原文 · 6 图](knowledge/x/originals/2039966047378583815/README.md) |
 <!-- recent:end -->
 
 <details>
