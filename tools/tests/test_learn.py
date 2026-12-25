@@ -1,8 +1,6 @@
-import base64
-import json
+from pathlib import Path
+import tempfile
 import unittest
-from unittest.mock import patch
-from subprocess import CompletedProcess
 
 import learn
 
@@ -22,34 +20,46 @@ class LearnTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             learn.validate(self.body, "12")
 
-    @patch("learn.gh")
-    def test_no_overwrite(self, gh):
-        gh.return_value = CompletedProcess([], 0, '{"content":"YQ=="}')
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name).resolve()
+        self.repo = root / "repo"
+        self.repo.mkdir()
+        learn.git(self.repo, "init", "-q")
+        self.package = root / "package"
+        self.package.mkdir()
+        (self.package / "README.md").write_text("source")
+
+    def stage(self, body=None, previous=None):
+        return learn.stage(self.repo, "123", body or self.body, previous,
+                           self.package, dict(date="2026-12-25", images=0))
+
+    def test_no_overwrite(self):
+        note = self.stage()
+        note.write_text("manual")
         with self.assertRaises(ValueError):
-            learn.publish("123", self.body)
-        self.assertEqual(gh.call_count, 1)
+            self.stage()
 
-    @patch("learn.time.sleep")
-    @patch("learn.gh")
-    def test_retry_after_lost_response(self, gh, sleep):
-        remote = json.dumps({"content": base64.b64encode(self.body.encode()).decode(), "sha": "new"})
-        gh.side_effect = [CompletedProcess([], 1, "", "HTTP 404"),
-                          CompletedProcess([], 1), CompletedProcess([], 0, remote)]
-        self.assertTrue(learn.publish("123", self.body)[0].endswith("/123.md"))
-        self.assertEqual(gh.call_count, 3)
+    def test_replay(self):
+        note = self.stage()
+        self.stage()
+        self.assertEqual((note.parent / "README.md").read_text().count("123.md"), 1)
+        self.assertIn("originals/123/README.md", note.read_text())
 
-    @patch("learn.time.sleep")
-    @patch("learn.gh")
-    def test_sync(self, gh, sleep):
-        remote = json.dumps({"content": base64.b64encode(self.body.encode()).decode(), "sha": "new"})
-        gh.side_effect = [CompletedProcess([], 0, '{"content":"YQ==","sha":"old"}'),
-                          CompletedProcess([], 0), CompletedProcess([], 0, remote)]
-        self.assertEqual(learn.publish("123", self.body, "old")[1], "new")
-        self.assertEqual(json.loads(gh.call_args_list[1].kwargs["data"])["sha"], "old")
+    def test_sync(self):
+        note = self.stage()
+        sha = learn.git(self.repo, "hash-object", str(note))
+        self.stage(self.body + " updated", sha)
+        self.assertIn("updated", note.read_text())
 
-    @patch("learn.gh")
-    def test_conflict(self, gh):
-        gh.return_value = CompletedProcess([], 0, '{"content":"YQ==","sha":"changed"}')
+    def test_conflict(self):
+        self.stage()
         with self.assertRaises(ValueError):
-            learn.publish("123", self.body, "old")
-        self.assertEqual(gh.call_count, 1)
+            self.stage(self.body + " updated", "old")
+
+    def test_snapshot_conflict(self):
+        self.stage()
+        (self.package / "README.md").write_text("different")
+        with self.assertRaises(ValueError):
+            self.stage()

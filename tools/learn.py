@@ -1,6 +1,6 @@
 """Local X capture and version-checked GitHub mirror. Notion is handled by the agent."""
 import argparse
-import base64
+import sys
 import json
 from pathlib import Path
 import re
@@ -25,10 +25,10 @@ def source(url):
     return key, f"https://x.com/{path}/{key}"
 
 
-def capture(folder, url):
+def capture(folder, url, refresh=False):
     # A failed extraction may leave partial files. Only reuse completed conversions.
     pointer = folder / "capture.txt"
-    if pointer.exists() and Path(pointer.read_text()).is_file():
+    if not refresh and pointer.exists() and Path(pointer.read_text()).is_file():
         return pointer.read_text()
     out = tempfile.mkdtemp(dir=folder)
     subprocess.run([ROOT.parent / "x2doc/.venv/bin/x2doc", url, "--out", out,
@@ -50,37 +50,77 @@ def validate(body, key):
         raise ValueError("请检查全文、附件及敏感信息")
 
 
-def gh(*args, data=None):
-    return subprocess.run(["gh", "api", *args], input=data, text=True,
-                          capture_output=True, timeout=60)
+def git(directory, *args):
+    return subprocess.run(["git", *args], cwd=directory, check=True, timeout=150,
+                          stdout=subprocess.PIPE).stdout.decode().strip()
 
 
-def publish(key, body, previous=None):
+def stage(root, key, body, previous, package, meta):
+    # Only use a disposable checkout. Keep manual remote edits intact.
+    folder = root / "knowledge/x"
+    note = folder / f"{key}.md"
+    snapshot = folder / "originals" / key
+    index = folder / "README.md"
+    for path in (index, note, snapshot):
+        if path.resolve() != path:
+            raise ValueError("unexpected symlink in archive")
+    title, rest = body.split("\n", 1)
+    link = f"[阅读原文与配图](originals/{key}/README.md) · [学习目录](README.md)"
+    rendered = f"{title}\n\n{link}\n{rest}"
+    if note.exists():
+        if note.read_text() != rendered and (
+                not previous or git(root, "hash-object", str(note)) != previous):
+            raise ValueError("笔记冲突，请核对 GitHub 和 Notion")
+    elif previous:
+        raise ValueError("远端笔记已移除")
+    for src in package.rglob("*"):
+        if not src.is_file():
+            continue
+        target = snapshot / src.relative_to(package)
+        if target.resolve() != target or (target.exists() and target.read_bytes() != src.read_bytes()):
+            raise ValueError("原文版本冲突，保留旧版")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(src.read_bytes())
+    note.write_text(rendered)
+    header = "# X 学习记录\n\n| 收录日期 | 主题 | 原文 | 笔记 |\n| --- | --- | --- | --- |\n"
+    existing = index.read_text() if index.exists() else header
+    if not existing.startswith(header):
+        raise ValueError("目录格式已更改")
+    rows = [r for r in existing[len(header):].splitlines() if f"(originals/{key}/" not in r]
+    label = title[2:].replace("|", "｜")
+    rows.append(f"| {meta['date']} | {label} | [原文 · {meta['images']} 图](originals/{key}/README.md) | [总结]({key}.md) |")
+    index.write_text(header + "\n".join(sorted(rows, reverse=True)) + "\n")
+    git(root, "add", "--", str(snapshot), str(note), str(index))
+    return note
+
+
+def publish(key, body, raw, previous=None):
     validate(body, key)
-    name = f"knowledge/x/{key}.md"
-    endpoint = f"repos/{REPO}/contents/{name}"
-    encoded = base64.b64encode(body.encode()).decode()
-    # Update only the exact version verified by a previous publish.
-    for attempt in range(4):
-        try:
-            read = gh(endpoint + "?ref=main")
-            payload = dict(message=f"Learn from X {key}", content=encoded, branch="main")
-            if not read.returncode:
-                remote = json.loads(read.stdout)
-                if base64.b64decode(remote["content"]) == body.encode():
-                    return f"https://github.com/{REPO}/blob/main/{name}", remote["sha"]
-                if not previous or remote.get("sha") != previous:
-                    raise ValueError("已有不同版本，保留远端并检查 Notion")
-                payload["sha"] = previous
-            elif "HTTP 404" not in read.stderr or previous:
-                time.sleep(attempt + 1)
-                continue
-            if attempt < 3:
-                gh(endpoint, "--method", "PUT", "--input", "-", data=json.dumps(payload))
-        except subprocess.TimeoutExpired:
-            pass
-        time.sleep(attempt + 1)
-    raise RuntimeError("GitHub 未验证，重跑 publish 可续传")
+    origin = f"https://github.com/{REPO}.git"
+    private = subprocess.check_output(["gh", "api", f"repos/{REPO}", "--jq", ".private"],
+                                      text=True, timeout=60).strip()
+    if private != "true":
+        raise ValueError("仅允许发布至私有学习仓库")
+    with tempfile.TemporaryDirectory() as tmp:
+        package = Path(tmp).resolve() / "package"
+        script = ROOT.parent / "x2doc/scripts/github_snapshot.py"
+        meta = json.loads(subprocess.check_output([sys.executable, script, raw, key, package]))
+        for attempt in range(3):
+            root = package.parent / str(attempt)
+            try:
+                git(package.parent, "clone", "-q", "--depth=1", "-b", "main", origin, str(root))
+                note = stage(root, key, body, previous, package, meta)
+                if git(root, "diff", "--cached", "--name-only"):
+                    git(root, "commit", "-qm", f"Archive X {key} with images and learning note")
+                    git(root, "push", "-q", "origin", "HEAD:main")
+                # Verify the exact committed tree reached GitHub, including every asset.
+                if git(root, "ls-remote", "origin", "refs/heads/main").split()[0] == git(root, "rev-parse", "HEAD"):
+                    return git(root, "hash-object", str(note)), meta
+            except subprocess.SubprocessError:
+                if attempt == 2:
+                    raise
+            time.sleep(attempt + 1)
+    raise RuntimeError("GitHub 版本未核验，请重试")
 
 
 def main():
@@ -88,6 +128,7 @@ def main():
     parser.add_argument("action", choices=["prepare", "publish", "status", "sync"])
     parser.add_argument("url")
     parser.add_argument("--page")
+    parser.add_argument("--refresh", action="store_true", help="重新抓取未完成的图文归档")
     args = parser.parse_args()
     key, url = source(args.url)
     folder = CACHE / key
@@ -101,8 +142,10 @@ def main():
             json.dump(state, tmp, ensure_ascii=False)
         Path(tmp.name).replace(path)
 
-    if args.action == "prepare" and not state.get("github"):
-        state["raw"] = capture(folder, url)
+    if args.action == "prepare" and not state.get("original"):
+        state["raw"] = capture(folder, url, args.refresh)
+        if state.get("github"):
+            state["status"] = "pending"
         save()
     if args.action in ("publish", "sync"):
         previous = state.get("sha") if args.action == "sync" else None
@@ -115,7 +158,13 @@ def main():
             parser.error("该来源已关联不同卡片")
         state.update(notion=page, status="pending")
         save()
-        state["github"], state["sha"] = publish(key, note.read_text(), previous)
+        if not state.get("raw") or not Path(state["raw"]).is_file():
+            state["raw"] = capture(folder, url)
+            save()
+        state["sha"], meta = publish(key, note.read_text(), state["raw"], previous)
+        base = f"https://github.com/{REPO}/blob/main/knowledge/x"
+        state.update(github=f"{base}/{key}.md", original=f"{base}/originals/{key}/README.md",
+                     images=meta["images"], index=f"{base}/README.md")
         state.update(status="verified")
         save()
     print(json.dumps(state, ensure_ascii=False))

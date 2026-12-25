@@ -5,6 +5,10 @@ description: 用户说“学习 + X 链接”、精读推文、把 X 内容提�
 
 # 学习一条 X 链接
 
+主动学习公开 X 链接时，发布范围含原帖文字、外链及本地图片。仅在私有 personal-learning-os 归档。禁止上传受限帖子、登录信息和内部资料。不要调用 x2doc-publish.sh。原文由工具从 raw 打包，draft 只存提炼。回执必须给出 original 原文链接、images 数量和 github 总结链接，注明未抓到的串文或媒体。
+
+仅 status=verified 且 original 存在才可复用。旧版只有总结时核对 Notion 后执行 sync 补档。对比总结时忽略工具插入的阅读原文导航。缺图时执行 prepare 'URL' --refresh 并重新核对正文、配图后重试一次。仍有缺失时报告缺口，不能将失败报告为完成。
+
 所有入口（含已发布的重复请求）都应返回 [学习记录](https://app.notion.com/p/38208bdfb411821e908f016500d4e68c?v=44108bdfb41181c384f4000c27365678)、知识卡、GitHub 笔记。用知识库的 Created 按北京时间显示入库日期，不用推文发布日期代替。
 
 新卡必须指定 parent.data_source_id 为 8c008bdf-b411-8346-a2bc-87dad72dec55，按库内选项填写 Category、Type、Verification。禁止退回独立子页面。发布前从该库按 Sources 回查唯一卡片，核对 URL、Created 和关联资料页。旧卡缺少分类时只补空项。查询失败保留草稿，不报告已入库。
