@@ -67,6 +67,9 @@ def refresh_index(root):
             continue
         raw = file.read_text()
         stamp = raw.rsplit("> 抓取时间：", 1)[-1].strip()
+        recorded = file.parent / "recorded.txt"
+        if recorded.is_file():
+            stamp = recorded.read_text().strip()
         when = datetime.fromisoformat(stamp).astimezone(timezone(timedelta(hours=8)))
         title = (folder / f"{key}.md").read_text().splitlines()[0][2:]
         title = title.translate(str.maketrans("|[]<>", "｜［］＜＞"))
@@ -128,6 +131,10 @@ def stage(root, key, body, previous, package, meta):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(src.read_bytes())
     note.write_text(rendered)
+    # A cached article can predate the learning session by months.
+    recorded = snapshot / "recorded.txt"
+    if not recorded.exists() and not previous:
+        recorded.write_text(datetime.now(timezone.utc).isoformat() + "\n")
     refresh_index(root)
     if (root / "README.md").exists():
         git(root, "add", "--", "README.md")

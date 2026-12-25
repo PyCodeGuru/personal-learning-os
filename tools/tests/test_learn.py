@@ -68,6 +68,7 @@ class LearnTests(unittest.TestCase):
         homepage = self.repo / "README.md"
         homepage.write_text("intro\n<!-- recent:start -->\n<!-- recent:end -->\nfooter")
         folder = self.stage().parent
+        (folder / "originals/123/recorded.txt").write_text("2026-12-25T03:48:30+00:00")
         for n in range(6):
             snapshot = folder / "originals" / str(n)
             snapshot.mkdir()
@@ -79,5 +80,6 @@ class LearnTests(unittest.TestCase):
         self.assertEqual(home.count("[lesson "), 5)
         self.assertTrue(home.endswith("footer"))
         self.assertEqual(index.count("[lesson "), 6)
+        self.assertIn("11:48", index)
         self.assertLess(index.index("2027 年 01 月"), index.index("2026 年 12 月"))
         self.assertLess(index.index("00:05"), index.index("00:00"))
