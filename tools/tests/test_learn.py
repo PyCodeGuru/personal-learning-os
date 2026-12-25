@@ -47,6 +47,17 @@ class LearnTests(unittest.TestCase):
         self.assertEqual((note.parent / "README.md").read_text().count("123.md"), 1)
         self.assertIn("originals/123/README.md", note.read_text())
 
+    def test_verify_missing_asset(self):
+        (self.package / "README.md").write_text(
+            "[原帖](https://x.com/a/status/123)\n![图](assets/a.jpg)\n"
+            "> 抓取时间：2026-12-25T10:20:00+08:00")
+        folder = self.stage().parent / "originals/123/assets"
+        with self.assertRaises(FileNotFoundError):
+            learn.verify_files(self.repo, "123")
+        folder.mkdir()
+        (folder / "a.jpg").write_bytes(b"fixture")
+        self.assertEqual(learn.verify_files(self.repo, "123"), 1)
+
     def test_sync(self):
         note = self.stage()
         sha = learn.git(self.repo, "hash-object", str(note))

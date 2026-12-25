@@ -171,14 +171,47 @@ def publish(key, body, raw, previous=None):
     raise RuntimeError("GitHub 版本未核验，请重试")
 
 
+def verify_files(root, key):
+    folder = root / "knowledge/x"
+    note = (folder / f"{key}.md").read_text()
+    validate(note, key)
+    archive = folder / "originals" / key
+    raw = (archive / "README.md").read_text()
+    refs = re.findall(r"!\[.*?\]\(([^)]+)\)", raw)
+    if not re.search(rf"https://x\.com/[\w/]+/{key}\)", raw):
+        raise ValueError("原文来源不匹配")
+    for ref in refs:
+        if not re.fullmatch(r"assets/[\w.-]+", ref) or not (archive / ref).stat().st_size:
+            raise ValueError("图片未归档")
+    index = (folder / "README.md").read_text()
+    if index.count(f"]({key}.md)") != 1 or f"](originals/{key}/README.md)" not in index:
+        raise ValueError("日期目录缺失或重复")
+    return len(refs)
+
+
+def verify_remote(key):
+    # Read all files from a single main revision, independent of local state.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        git(root, "clone", "-q", "--depth=1", "-b", "main",
+            f"https://github.com/{REPO}.git", ".")
+        count = verify_files(root, key)
+        base = f"https://github.com/{REPO}/blob/main/knowledge/x"
+        return dict(status="verified", images=count, github=f"{base}/{key}.md",
+                    original=f"{base}/originals/{key}/README.md", revision=git(root, "rev-parse", "HEAD"))
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["prepare", "publish", "status", "sync"])
+    parser.add_argument("action", choices=["prepare", "publish", "status", "sync", "verify"])
     parser.add_argument("url")
     parser.add_argument("--page")
     parser.add_argument("--refresh", action="store_true", help="重新抓取未完成的图文归档")
     args = parser.parse_args()
     key, url = source(args.url)
+    if args.action == "verify":
+        print(json.dumps(verify_remote(key)))
+        return
     folder = CACHE / key
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = folder / "state.json"
